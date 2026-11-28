@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Nagisinnra Browser
+GenericName=Web Browser
+Comment=静かで軽いブラウザ
+Exec=@PREFIX@/nagisinnra %u
+Icon=@PREFIX@/nagisinnra.svg
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;
+StartupWMClass=Nagisinnra
