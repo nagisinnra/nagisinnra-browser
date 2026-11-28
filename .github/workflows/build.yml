@@ -1,0 +1,23 @@
+name: build
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y nsis p7zip-full zip
+      - name: Linux (.deb)
+        run: ./scripts/make-deb.sh
+      - name: Windows (.exe / portable .zip)
+        run: ./scripts/make-win.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nagisinnra-browser
+          path: |
+            dist/*.deb
+            dist/win/*.exe
+            dist/win/*.zip
