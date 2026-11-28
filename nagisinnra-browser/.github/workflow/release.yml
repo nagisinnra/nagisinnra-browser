@@ -1,0 +1,113 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]            # v0.1.0 のようなタグを push すると、ビルド → GitHub Release を作成
+    branches: ["build-test"] # このブランチへ push すると、ビルドだけ実行 (Release は作らない)
+  workflow_dispatch:         # 手動実行: ビルドだけ行い、成果物を Actions 画面に保存 (Release は作らない)
+    inputs:
+      version:
+        description: "バージョン (例: 0.1.0)"
+        default: "0.0.0-dev"
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux (.deb)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: バージョンを決める
+        id: v
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then v="${GITHUB_REF_NAME#v}"; else v="${INPUT_VERSION:-0.0.0-dev}"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: 実行権限を付ける
+        run: chmod +x scripts/*.sh packaging/nagisinnra packaging/install.sh
+
+      - name: .deb をビルド
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: ./scripts/make-deb.sh
+
+      - name: 中身を確認
+        run: |
+          ls -lh dist/*.deb
+          dpkg-deb -I dist/*.deb
+          dpkg-deb -c dist/*.deb | grep -E 'opt/nagisinnra/(firefox|nagisinnra|distribution/policies.json)$'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-deb
+          path: dist/*.deb
+          if-no-files-found: error
+
+  windows:
+    name: Windows (.exe / .zip)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: バージョンを決める
+        id: v
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then v="${GITHUB_REF_NAME#v}"; else v="${INPUT_VERSION:-0.0.0-dev}"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: ビルドに必要なツールを入れる
+        run: sudo apt-get update && sudo apt-get install -y nsis p7zip-full zip
+
+      - name: 実行権限を付ける
+        run: chmod +x scripts/*.sh
+
+      - name: Windows 版をビルド
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: ./scripts/make-win.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            dist/win/*.exe
+            dist/win/*.zip
+          if-no-files-found: error
+
+  release:
+    name: GitHub Release を作成
+    needs: [linux, windows]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # Release の作成に必要
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+
+      - name: チェックサムを作る
+        working-directory: release
+        run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: Release を公開
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          flags=""
+          case "$TAG" in *-*) flags="--prerelease" ;; esac   # v0.1.0-rc1 などは先行版として公開
+          gh release create "$TAG" release/* \
+            --title "Nagisinnra Browser ${TAG}" \
+            --generate-notes $flags \
+            --notes "**Linux**: \`sudo apt install ./nagisinnra-browser_*_amd64.deb\`
+          **Windows**: \`Nagisinnra-Setup-*.exe\` を実行 (署名なしのため SmartScreen の警告が出ます。「詳細情報」→「実行」)。ポータブル版は zip を展開して \`Nagisinnra.exe\`。"
