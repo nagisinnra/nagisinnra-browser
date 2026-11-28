@@ -1,0 +1,17 @@
+# Nagisinnra Browser — Firefox ソースビルド用 mozconfig
+ac_add_options --enable-application=browser
+ac_add_options --with-branding=browser/branding/nagisinnra
+ac_add_options --with-distribution-id=dev.nagisinnra
+
+ac_add_options --enable-release
+ac_add_options --enable-optimize
+ac_add_options --disable-debug
+ac_add_options --disable-tests
+ac_add_options --disable-crashreporter
+ac_add_options --disable-updater
+ac_add_options --disable-default-browser-agent
+ac_add_options --enable-strip
+ac_add_options --enable-install-strip
+
+mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj-nagisinnra
+mk_add_options AUTOCLOBBER=1
